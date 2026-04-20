@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(command -v esphome)",
+      "Bash(esphome version *)",
+      "Bash(command -v pipx)",
+      "Bash(pipx --version)",
+      "Bash(python3 -m venv /tmp/esphome-venv)",
+      "Bash(/tmp/esphome-venv/bin/pip install *)",
+      "Bash(/tmp/esphome-venv/bin/esphome version *)",
+      "Bash(/tmp/esphome-venv/bin/esphome config *)",
+      "Bash(python3 *)",
+      "Bash(/tmp/esphome-venv/bin/esphome compile *)"
+    ]
+  }
+}

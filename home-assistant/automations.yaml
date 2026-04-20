@@ -1,0 +1,39 @@
+# Optional HA-side automations that layer on top of the on-device scheduler.
+# These are examples — drop them into Home Assistant's automations.yaml and
+# tweak to taste.
+
+- alias: "Solarain — mobile alert when tank below 20%"
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.solarain_tank_level
+      below: 20
+      for: "00:15:00"
+  action:
+    - service: notify.mobile_app
+      data:
+        title: "Rain tank running low"
+        message: "Solarain tank is {{ states('sensor.solarain_tank_level') }}%. Irrigation will pause at 15%."
+
+- alias: "Solarain — mobile alert when pump dry-runs"
+  trigger:
+    - platform: state
+      entity_id:
+        - binary_sensor.solarain_zone_1_dry_run_alarm
+        - binary_sensor.solarain_zone_2_dry_run_alarm
+      to: "on"
+  action:
+    - service: notify.mobile_app
+      data:
+        title: "Pump dry-run detected"
+        message: "{{ trigger.to_state.attributes.friendly_name }} raised. Check the pump, intake strainer, and tank level."
+
+- alias: "Solarain — disable auto schedule if battery below 30% for 30 min"
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.solarain_battery_state_of_charge
+      below: 30
+      for: "00:30:00"
+  action:
+    - service: switch.turn_off
+      target:
+        entity_id: switch.solarain_auto_schedule_enabled

@@ -1,0 +1,215 @@
+globals:
+  - id: zone_1_last_watered_ts
+    type: time_t
+    restore_value: true
+    initial_value: "0"
+  - id: zone_2_last_watered_ts
+    type: time_t
+    restore_value: true
+    initial_value: "0"
+  - id: zone_1_pump_on_ts
+    type: time_t
+    restore_value: false
+    initial_value: "0"
+  - id: zone_2_pump_on_ts
+    type: time_t
+    restore_value: false
+    initial_value: "0"
+  - id: zone_1_target_l_global
+    type: float
+    restore_value: false
+    initial_value: "0"
+  - id: zone_2_target_l_global
+    type: float
+    restore_value: false
+    initial_value: "0"
+
+switch:
+  - platform: gpio
+    name: "Zone 1 pump"
+    id: pump_zone_1
+    pin:
+      number: GPIO26
+      inverted: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - lambda: |-
+          id(zone_1_pump_on_ts) = id(sntp_time).now().timestamp;
+          id(zone_1_start_delivered_l) = id(water_delivered_zone_1_l).state;
+    on_turn_off:
+      - lambda: |-
+          id(zone_1_last_watered_ts) = id(sntp_time).now().timestamp;
+
+  - platform: gpio
+    name: "Zone 2 pump"
+    id: pump_zone_2
+    pin:
+      number: GPIO27
+      inverted: true
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      - lambda: |-
+          id(zone_2_pump_on_ts) = id(sntp_time).now().timestamp;
+          id(zone_2_start_delivered_l) = id(water_delivered_zone_2_l).state;
+    on_turn_off:
+      - lambda: |-
+          id(zone_2_last_watered_ts) = id(sntp_time).now().timestamp;
+
+  - platform: template
+    name: "Auto schedule enabled"
+    id: auto_schedule_enabled
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+binary_sensor:
+  - platform: template
+    name: "Tank low alarm"
+    id: tank_low_alarm
+    device_class: problem
+    lambda: |-
+      if (isnan(id(tank_level_pct).state)) return false;
+      return id(tank_level_pct).state < 10.0f;
+
+  - platform: template
+    name: "Battery low alarm"
+    id: battery_low_alarm
+    device_class: problem
+    lambda: |-
+      if (isnan(id(battery_voltage).state)) return false;
+      return id(battery_voltage).state < ${battery_min_voltage};
+
+  - platform: template
+    name: "Zone 1 dry-run alarm"
+    id: zone_1_dry_run_alarm
+    device_class: problem
+
+  - platform: template
+    name: "Zone 2 dry-run alarm"
+    id: zone_2_dry_run_alarm
+    device_class: problem
+
+script:
+  - id: run_zone
+    parameters:
+      zone: int
+    then:
+      - lambda: |-
+          const bool z1 = (zone == 1);
+
+          if (!id(auto_schedule_enabled).state) return;
+
+          const float tank_pct = id(tank_level_pct).state;
+          if (isnan(tank_pct) || tank_pct < ${tank_min_pct}) return;
+
+          const float soc = id(battery_soc_pct).state;
+          if (isnan(soc) || soc < ${battery_min_soc_pct}) return;
+
+          const float rain12 = id(rain_next_12h_mm).state;
+          if (!isnan(rain12) && rain12 >= ${rain_skip_next_12h_mm}) return;
+
+          const float rain24 = id(rain_last_24h_mm).state;
+          if (!isnan(rain24) && rain24 >= ${rain_skip_last_24h_mm}) return;
+
+          const time_t now = id(sntp_time).now().timestamp;
+          const time_t last = z1 ? id(zone_1_last_watered_ts) : id(zone_2_last_watered_ts);
+          const float min_interval_s =
+              (z1 ? ${zone_1_min_interval_h} : ${zone_2_min_interval_h}) * 3600.0f;
+          if (last && (now - last) < min_interval_s) return;
+
+          const float delivered = z1 ? id(water_delivered_zone_1_l).state
+                                     : id(water_delivered_zone_2_l).state;
+          const float daily_cap = z1 ? ${zone_1_daily_cap_l} : ${zone_2_daily_cap_l};
+          if (!isnan(delivered) && delivered >= daily_cap) return;
+
+          float et0_scale = 1.0f;
+          if (!isnan(id(et0_today_mm).state)) {
+            et0_scale = id(et0_today_mm).state / ${et0_reference_mm};
+            if (et0_scale < ${et0_scale_min}) et0_scale = ${et0_scale_min};
+            if (et0_scale > ${et0_scale_max}) et0_scale = ${et0_scale_max};
+          }
+          const float base_l = z1 ? ${zone_1_base_litres} : ${zone_2_base_litres};
+          const float target_l = base_l * et0_scale;
+
+          ESP_LOGI("irrigation", "Zone %d: firing, target %.2fL (ET0 scale %.2f)",
+                   zone, target_l, et0_scale);
+
+          if (z1) {
+            id(zone_1_target_l_global) = target_l;
+            id(pump_zone_1).turn_on();
+          } else {
+            id(zone_2_target_l_global) = target_l;
+            id(pump_zone_2).turn_on();
+          }
+
+interval:
+  - interval: 60s
+    then:
+      - lambda: |-
+          if (!id(sntp_time).now().is_valid()) return;
+          const auto hm = id(sntp_time).now();
+          const int minutes_of_day = hm.hour * 60 + hm.minute;
+
+          auto parse_hhmm = [](const char *s) {
+            int h = 0, m = 0;
+            sscanf(s, "%d:%d", &h, &m);
+            return h * 60 + m;
+          };
+          const int z1_start = parse_hhmm("${zone_1_window_start}");
+          const int z1_end   = parse_hhmm("${zone_1_window_end}");
+          const int z2_start = parse_hhmm("${zone_2_window_start}");
+          const int z2_end   = parse_hhmm("${zone_2_window_end}");
+
+          if (!id(pump_zone_1).state &&
+              minutes_of_day >= z1_start && minutes_of_day <= z1_end) {
+            id(run_zone).execute(1);
+          }
+          if (!id(pump_zone_2).state &&
+              minutes_of_day >= z2_start && minutes_of_day <= z2_end) {
+            id(run_zone).execute(2);
+          }
+
+  - interval: 2s
+    then:
+      - lambda: |-
+          const time_t now = id(sntp_time).now().timestamp;
+
+          auto supervise = [&](int zone) {
+            const bool z1 = (zone == 1);
+            auto *pump = z1 ? id(pump_zone_1) : id(pump_zone_2);
+            if (!pump->state) return;
+
+            const time_t started = z1 ? id(zone_1_pump_on_ts) : id(zone_2_pump_on_ts);
+            const float start_l  = z1 ? id(zone_1_start_delivered_l)
+                                      : id(zone_2_start_delivered_l);
+            const float total_l  = z1 ? id(water_delivered_zone_1_l).state
+                                      : id(water_delivered_zone_2_l).state;
+            const float lpm      = z1 ? id(flow_zone_1_lpm).state
+                                      : id(flow_zone_2_lpm).state;
+            const float target   = z1 ? id(zone_1_target_l_global)
+                                      : id(zone_2_target_l_global);
+            const time_t elapsed = started ? (now - started) : 0;
+
+            if (elapsed >= ${pump_max_on_s}) {
+              ESP_LOGW("irrigation", "Zone %d: max on-time reached, stopping", zone);
+              pump->turn_off();
+              return;
+            }
+            if (elapsed >= 20 && !isnan(lpm) && lpm < 0.3f) {
+              ESP_LOGE("irrigation", "Zone %d: no flow while pump on, stopping", zone);
+              if (z1) id(zone_1_dry_run_alarm).publish_state(true);
+              else    id(zone_2_dry_run_alarm).publish_state(true);
+              pump->turn_off();
+              return;
+            }
+            if (!isnan(total_l) && target > 0 && (total_l - start_l) >= target) {
+              ESP_LOGI("irrigation", "Zone %d: target %.2fL delivered, stopping",
+                       zone, target);
+              pump->turn_off();
+              return;
+            }
+            if (id(tank_low_alarm).state)    pump->turn_off();
+            if (id(battery_low_alarm).state) pump->turn_off();
+          };
+
+          supervise(1);
+          supervise(2);

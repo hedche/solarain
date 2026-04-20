@@ -1,0 +1,56 @@
+title: Garden
+icon: mdi:sprout
+cards:
+  - type: vertical-stack
+    cards:
+      - type: glance
+        title: Resources
+        entities:
+          - entity: sensor.solarain_tank_level
+            name: Tank
+          - entity: sensor.solarain_battery_state_of_charge
+            name: Battery
+          - entity: sensor.solarain_solar_power
+            name: Solar now
+          - entity: sensor.solarain_solar_energy_today
+            name: Solar today
+      - type: glance
+        title: Weather gate
+        entities:
+          - entity: sensor.solarain_rain_last_24h
+          - entity: sensor.solarain_rain_next_12h
+          - entity: sensor.solarain_et0_today
+
+  - type: vertical-stack
+    cards:
+      - type: entities
+        title: Zone 1
+        entities:
+          - entity: switch.solarain_zone_1_pump
+          - entity: sensor.solarain_zone_1_flow_rate
+          - entity: sensor.solarain_zone_1_water_delivered_today
+          - entity: text_sensor.solarain_zone_1_last_watered
+          - entity: binary_sensor.solarain_zone_1_dry_run_alarm
+      - type: entities
+        title: Zone 2
+        entities:
+          - entity: switch.solarain_zone_2_pump
+          - entity: sensor.solarain_zone_2_flow_rate
+          - entity: sensor.solarain_zone_2_water_delivered_today
+          - entity: text_sensor.solarain_zone_2_last_watered
+          - entity: binary_sensor.solarain_zone_2_dry_run_alarm
+
+  - type: entities
+    title: Controls
+    entities:
+      - entity: switch.solarain_auto_schedule_enabled
+      - entity: binary_sensor.solarain_tank_low_alarm
+      - entity: binary_sensor.solarain_battery_low_alarm
+
+  - type: history-graph
+    hours_to_show: 48
+    title: Last 48 hours
+    entities:
+      - sensor.solarain_tank_level
+      - sensor.solarain_battery_voltage
+      - sensor.solarain_solar_power

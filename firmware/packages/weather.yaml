@@ -1,0 +1,89 @@
+http_request:
+  id: http_client
+  timeout: 10s
+  verify_ssl: false
+  useragent: solarain/0.1
+
+sensor:
+  - platform: template
+    name: "Rain last 24h"
+    id: rain_last_24h_mm
+    unit_of_measurement: mm
+    accuracy_decimals: 1
+    update_interval: never
+
+  - platform: template
+    name: "Rain next 12h"
+    id: rain_next_12h_mm
+    unit_of_measurement: mm
+    accuracy_decimals: 1
+    update_interval: never
+
+  - platform: template
+    name: "ET0 today"
+    id: et0_today_mm
+    unit_of_measurement: mm
+    accuracy_decimals: 2
+    update_interval: never
+
+interval:
+  - interval: 30min
+    startup_delay: 20s
+    then:
+      - http_request.get:
+          url: !lambda |-
+            return std::string(
+              "https://api.open-meteo.com/v1/forecast"
+              "?latitude=${latitude}&longitude=${longitude}"
+              "&daily=precipitation_sum,et0_fao_evapotranspiration"
+              "&hourly=precipitation"
+              "&past_days=1&forecast_days=2&timezone=${timezone}"
+            );
+          capture_response: true
+          on_response:
+            then:
+              - lambda: |-
+                  if (response->status_code != 200) {
+                    ESP_LOGW("weather", "Open-Meteo HTTP %d", response->status_code);
+                    return;
+                  }
+                  json::parse_json(body, [](JsonObject root) -> bool {
+                    // daily.precipitation_sum: [yesterday, today, tomorrow]
+                    auto daily = root["daily"];
+                    if (daily) {
+                      auto precip = daily["precipitation_sum"];
+                      if (precip && precip[0].is<float>()) {
+                        id(rain_last_24h_mm).publish_state(precip[0].as<float>());
+                      }
+                      auto et0 = daily["et0_fao_evapotranspiration"];
+                      if (et0 && et0[1].is<float>()) {
+                        id(et0_today_mm).publish_state(et0[1].as<float>());
+                      }
+                    }
+                    // Sum the next 12 hourly precipitation buckets from "now".
+                    auto hourly = root["hourly"];
+                    if (hourly) {
+                      auto times = hourly["time"].as<JsonArray>();
+                      auto rains = hourly["precipitation"].as<JsonArray>();
+                      if (!times.isNull() && !rains.isNull()) {
+                        time_t now = id(sntp_time).now().timestamp;
+                        float sum = 0;
+                        int added = 0;
+                        for (size_t i = 0; i < times.size() && added < 12; i++) {
+                          // Open-Meteo hourly times are ISO 8601 local; cheap
+                          // compare: parse "YYYY-MM-DDTHH" and build tm.
+                          const char *s = times[i].as<const char*>();
+                          if (!s) continue;
+                          struct tm tm{};
+                          if (strptime(s, "%Y-%m-%dT%H:%M", &tm) == nullptr) continue;
+                          time_t t = mktime(&tm);
+                          if (t >= now) {
+                            sum += rains[i].as<float>();
+                            added++;
+                          }
+                        }
+                        id(rain_next_12h_mm).publish_state(sum);
+                      }
+                    }
+                    return true;
+                  });

@@ -1,0 +1,30 @@
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Provide a dummy secrets.yaml for CI builds
+        run: cp firmware/secrets.yaml.example firmware/secrets.yaml
+
+      - name: Build ESPHome firmware
+        uses: esphome/build-action@v7
+        id: esphome-build
+        with:
+          yaml-file: firmware/solarain.yaml
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: solarain-firmware
+          path: ${{ steps.esphome-build.outputs.name }}
+          if-no-files-found: error

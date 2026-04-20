@@ -1,0 +1,7 @@
+packages:
+  substitutions: !include substitutions.yaml
+  core:          !include packages/core.yaml
+  sensors:       !include packages/sensors.yaml
+  weather:       !include packages/weather.yaml
+  irrigation:    !include packages/irrigation.yaml
+  webui:         !include packages/webui.yaml

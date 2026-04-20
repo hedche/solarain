@@ -1,0 +1,42 @@
+substitutions:
+  device_name: solarain
+  device_friendly_name: "Solarain"
+
+  latitude: "51.10"
+  longitude: "-2.98"
+  timezone: Europe/London
+
+  tank_capacity_l: "1000"
+  tank_full_mm: "200"
+  tank_empty_mm: "1800"
+
+  battery_chemistry: lead_acid
+  battery_min_voltage: "11.8"
+
+  solar_i2c_addr: "0x40"
+  battery_i2c_addr: "0x41"
+
+  pump_max_on_s: "600"
+
+  zone_1_name: "Zone 1 — leafy"
+  zone_1_base_litres: "6.0"
+  zone_1_window_start: "06:00"
+  zone_1_window_end: "07:30"
+  zone_1_min_interval_h: "20"
+  zone_1_daily_cap_l: "20"
+
+  zone_2_name: "Zone 2 — roots"
+  zone_2_base_litres: "4.0"
+  zone_2_window_start: "19:00"
+  zone_2_window_end: "20:30"
+  zone_2_min_interval_h: "30"
+  zone_2_daily_cap_l: "16"
+
+  rain_skip_next_12h_mm: "3"
+  rain_skip_last_24h_mm: "5"
+  tank_min_pct: "15"
+  battery_min_soc_pct: "40"
+
+  et0_reference_mm: "3.5"
+  et0_scale_min: "0.4"
+  et0_scale_max: "1.8"

@@ -1,0 +1,34 @@
+web_server:
+  port: 80
+  version: 3
+  local: true
+  include_internal: false
+
+text_sensor:
+  - platform: template
+    name: "Zone 1 last watered"
+    id: zone_1_last_watered_text
+    update_interval: 30s
+    lambda: |-
+      time_t ts = id(zone_1_last_watered_ts);
+      if (!ts) return std::string("never");
+      char buf[32];
+      struct tm *tm = localtime(&ts);
+      strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", tm);
+      return std::string(buf);
+
+  - platform: template
+    name: "Zone 2 last watered"
+    id: zone_2_last_watered_text
+    update_interval: 30s
+    lambda: |-
+      time_t ts = id(zone_2_last_watered_ts);
+      if (!ts) return std::string("never");
+      char buf[32];
+      struct tm *tm = localtime(&ts);
+      strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", tm);
+      return std::string(buf);
+
+  - platform: version
+    name: "Firmware version"
+    hide_timestamp: true

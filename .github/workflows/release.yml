@@ -1,0 +1,113 @@
+name: Release firmware
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_dir: ${{ steps.esphome-build.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Provide a dummy secrets.yaml for CI builds
+        run: cp firmware/secrets.yaml.example firmware/secrets.yaml
+
+      - name: Build ESPHome firmware
+        uses: esphome/build-action@v7
+        id: esphome-build
+        with:
+          yaml-file: firmware/solarain.yaml
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: solarain-firmware
+          path: ${{ steps.esphome-build.outputs.name }}
+          if-no-files-found: error
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: solarain-firmware
+          path: firmware-build/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            firmware-build/**/*
+          generate_release_notes: true
+
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: solarain-firmware
+          path: pages/firmware/
+
+      - name: Write flashing page
+        run: |
+          cat > pages/index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>Flash Solarain</title>
+            <script type="module"
+              src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module">
+            </script>
+            <style>
+              body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem;
+                     margin: 3rem auto; padding: 0 1rem; color: #222; }
+              esp-web-install-button { --esp-tools-button-color: #2a7; }
+              code { background: #f3f3f3; padding: 0.1em 0.3em; border-radius: 3px; }
+            </style>
+          </head>
+          <body>
+            <h1>Flash Solarain</h1>
+            <p>Plug your ESP32 into this computer via USB, then click
+               <strong>Install Solarain</strong> below. Works in Chrome and Edge.</p>
+            <p>
+              <esp-web-install-button manifest="./firmware/manifest.json">
+              </esp-web-install-button>
+            </p>
+            <p>After flashing, the device will start a Wi-Fi access point called
+               <code>solarain-setup</code>. Join it on your phone or laptop and
+               enter your home Wi-Fi credentials.</p>
+            <p><a href="https://github.com/${GITHUB_REPOSITORY}">Source on GitHub →</a></p>
+          </body>
+          </html>
+          HTML
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages/
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

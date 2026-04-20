@@ -1,0 +1,15 @@
+firmware/secrets.yaml
+firmware/.esphome/
+firmware/build/
+firmware/.pioenvs/
+firmware/.piolibdeps/
+
+*.bin
+*.elf
+*.pyc
+__pycache__/
+
+.DS_Store
+.idea/
+.vscode/
+*.swp
