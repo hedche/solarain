@@ -64,6 +64,57 @@ flowchart TB
 
 If all checks pass, it computes a target volume in litres (base × clamped ET₀ ratio), opens the relay, and holds it open until the flow meter reports the target has been delivered — or the safety watchdog fires.
 
+**Scheduler decision (per zone):**
+
+```mermaid
+flowchart TD
+  START([Scheduler — every 60 s]) --> AUTO{Auto schedule\nenabled?}
+  AUTO -->|no| SKIP([skip])
+  AUTO -->|yes| WIN{Inside watering\nwindow?}
+  WIN -->|no| SKIP
+  WIN -->|yes| TANK{Tank level\n>= minimum?}
+  TANK -->|no| SKIP
+  TANK -->|yes| BAT{Battery SoC\n>= minimum?}
+  BAT -->|no| SKIP
+  BAT -->|yes| RNEXT{Forecast rain\nnext 12 h < 3 mm?}
+  RNEXT -->|no| SKIP
+  RNEXT -->|yes| RLAST{Yesterday rain\n< 5 mm?}
+  RLAST -->|no| SKIP
+  RLAST -->|yes| COOL{Cooldown\nexpired?}
+  COOL -->|no| SKIP
+  COOL -->|yes| CAP{Daily cap\nnot reached?}
+  CAP -->|no| SKIP
+  CAP -->|yes| SCALE["scale = clamp(ET0 / reference, 0.4, 1.8)"]
+  SCALE --> TARGET[target = base_l x scale]
+  TARGET --> ON([Turn pump on])
+```
+
+**Zone lifecycle:**
+
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+
+  Idle --> Watering : All 8 scheduler gates pass
+
+  Watering --> Idle : Target volume reached
+  Watering --> Idle : Watchdog fires (10 min)
+  Watering --> Idle : Tank-low or battery-low alarm
+  Watering --> Fault : No flow detected after 20 s
+
+  Fault --> Idle : Dry-run alarm cleared in HA
+
+  note right of Watering
+    Supervisor checks every 2 s:
+    watchdog, no-flow, target, alarms
+  end note
+
+  note left of Idle
+    Scheduler checks every 60 s:
+    window, resources, weather, cooldown
+  end note
+```
+
 ---
 
 ## Quickstart
