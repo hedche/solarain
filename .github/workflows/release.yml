@@ -20,19 +20,19 @@ jobs:
     outputs:
       artifact_dir: ${{ steps.esphome-build.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Provide a dummy secrets.yaml for CI builds
         run: cp firmware/secrets.yaml.example firmware/secrets.yaml
 
       - name: Build ESPHome firmware
-        uses: esphome/build-action@v7
+        uses: esphome/build-action@v7.2.0
         id: esphome-build
         with:
           yaml-file: firmware/solarain.yaml
 
       - name: Upload firmware artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: solarain-firmware
           path: ${{ steps.esphome-build.outputs.name }}
@@ -42,7 +42,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           name: solarain-firmware
           path: firmware-build/
@@ -61,9 +61,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           name: solarain-firmware
           path: pages/firmware/
@@ -103,11 +103,11 @@ jobs:
           </html>
           HTML
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: pages/
 
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
