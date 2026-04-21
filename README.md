@@ -26,22 +26,31 @@ flowchart TB
   end
 
   subgraph Sense["Sense path"]
-    INA1[INA219 · solar] -. I²C .-> MCU
-    INA2[INA219 · battery] -. I²C .-> MCU
-    SONAR[JSN-SR04T in tank] -. UART .-> MCU
-    FM1 -. pulse .-> MCU
-    FM2 -. pulse .-> MCU
+    INA1[INA219 · solar]
+    INA2[INA219 · battery]
+    SONAR[JSN-SR04T in tank]
   end
-
-  BUCK -->|5 V| MCU[ESP32 · ESPHome]
-  MCU -- GPIO --> RLY
 
   subgraph Net["Network"]
-    MCU <-->|native API| HA[Home Assistant]
-    MCU <-->|MQTT| BROKER[MQTT broker]
-    MCU -->|HTTPS| OM[Open-Meteo forecast]
-    MCU -->|HTTP| BROWSER[Browser · http://solarain.local]
+    HA[Home Assistant]
+    BROKER[MQTT broker]
+    OM[Open-Meteo forecast]
+    BROWSER[Browser · http://solarain.local]
   end
+
+  MCU[ESP32 · ESPHome]
+
+  BUCK -->|5 V| MCU
+  MCU -- GPIO --> RLY
+  FM1 -. pulse .-> MCU
+  FM2 -. pulse .-> MCU
+  INA1 -. I2C .-> MCU
+  INA2 -. I2C .-> MCU
+  SONAR -. UART .-> MCU
+  MCU <-->|native API| HA
+  MCU <-->|MQTT| BROKER
+  MCU -->|HTTPS| OM
+  MCU -->|HTTP| BROWSER
 ```
 
 **How it decides when to water (per zone, every 60 s):**
